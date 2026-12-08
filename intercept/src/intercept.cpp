@@ -552,21 +552,23 @@ bool CLIntercept::init()
 
         _dupenv_s( &windir, &length, "windir" );
 
+        const std::string prefix = windir ? windir : "c:/windows";
+
         // Try some common DLL names.
-        const std::string libNames[] =
+        std::vector<std::string> libNames =
         {
             "real_opencl.dll",
         #if defined(WIN32)
-            std::string(windir) + "/syswow64/opencl.dll",
+            prefix + "/syswow64/opencl.dll",
         #endif
-            std::string(windir) + "/system32/opencl.dll",
+            prefix + "/system32/opencl.dll",
         };
 
         free( windir );
 
 #elif defined(__ANDROID__)
 
-        const std::string libNames[] =
+        std::vector<std::string> libNames =
         {
             "/system/vendor/lib/real_libOpenCL.so",
             "real_libOpenCL.so",
@@ -574,41 +576,44 @@ bool CLIntercept::init()
 
 #elif defined(__linux__) || defined(__FreeBSD__)
 
-        const std::string libNames[] =
+        auto checkAndInsert = [](
+            std::vector<std::string>& libNames,
+            const std::string& name) -> void
+        {
+            if ( std::find(libNames.begin(), libNames.end(), name) == libNames.end() )
+            {
+                libNames.push_back(name + ".1");
+                libNames.push_back(name);
+            }
+        };
+
+        std::vector<std::string> libNames =
         {
             "./real_libOpenCL.so",
+        };
 #ifdef CLINTERCEPT_LIBRARY_ARCHITECTURE
-            "/usr/lib/" CLINTERCEPT_LIBRARY_ARCHITECTURE "/libOpenCL.so.1",
-            "/usr/lib/" CLINTERCEPT_LIBRARY_ARCHITECTURE "/libOpenCL.so",
+        checkAndInsert(libNames, "/usr/lib/" CLINTERCEPT_LIBRARY_ARCHITECTURE "/libOpenCL.so");
 #endif
 #ifdef CLINTERCEPT_LIBRARY_DIR
-            "/usr/" CLINTERCEPT_LIBRARY_DIR "/libOpenCL.so.1",
-            "/usr/" CLINTERCEPT_LIBRARY_DIR "/libOpenCL.so",
-            "/usr/local/" CLINTERCEPT_LIBRARY_DIR "/libOpenCL.so.1",
-            "/usr/local/" CLINTERCEPT_LIBRARY_DIR "/libOpenCL.so",
+        checkAndInsert(libNames, "/usr/" CLINTERCEPT_LIBRARY_DIR "/libOpenCL.so");
+        checkAndInsert(libNames, "/usr/local/" CLINTERCEPT_LIBRARY_DIR "/libOpenCL.so");
 #endif
-            "/usr/lib/libOpenCL.so.1",
-            "/usr/lib/libOpenCL.so",
-            "/usr/local/lib/libOpenCL.so.1",
-            "/usr/local/lib/libOpenCL.so",
-            "/opt/intel/opencl/lib64/libOpenCL.so.1",
-            "/opt/intel/opencl/lib64/libOpenCL.so",
-            "/glob/development-tools/oneapi/inteloneapi/compiler/latest/linux/lib/libOpenCL.so.1",
-            "/glob/development-tools/oneapi/inteloneapi/compiler/latest/linux/lib/libOpenCL.so",
-        };
+        checkAndInsert(libNames, "/usr/lib/libOpenCL.so");
+        checkAndInsert(libNames, "/usr/local/lib/libOpenCL.so");
+        checkAndInsert(libNames, "/usr/lib64/libOpenCL.so");
+        checkAndInsert(libNames, "/usr/local/lib64/libOpenCL.so");
+        checkAndInsert(libNames, "/opt/intel/opencl/lib64/libOpenCL.so");
+        checkAndInsert(libNames, "/glob/development-tools/oneapi/inteloneapi/compiler/latest/linux/lib/libOpenCL.so");
 
 #else
 #error Unknown OS!
 #endif
 
-        const int numNames = sizeof(libNames) / sizeof(libNames[0]);
-        int i = 0;
-
-        for( i = 0; i < numNames; i++ )
+        for( const auto& libName : libNames )
         {
-            log( "Trying to load dispatch from: " + libNames[i] + "\n" );
+            logf( "Trying to load dispatch from: %s\n", libName.c_str() );
 
-            if( initDispatch( libNames[i] ) )
+            if( initDispatch( libName ) )
             {
                 log( "... success!\n" );
                 break;
