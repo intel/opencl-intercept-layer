@@ -104,16 +104,17 @@ For Windows:
 For Linux:
 
 - `./real_libOpenCL.so`
-- `/usr/lib/x86_64-linux-gnu/libOpenCL.so.1` (optional, for systems with a detected multi-arch specifier)
-- `/usr/lib/x86_64-linux-gnu/libOpenCL.so`
-- `/usr/lib/libOpenCL.so.1`
+- `/usr/lib/<arch-specifier>/libOpenCL.so` (optional, e.g. `x86_64-linux-gnu`, for systems with a detected multi-arch specifier)
+- `/usr/<library-dir>/libOpenCL.so` (optional, e.g. `lib`, for systems with a detected library directory)
+- `/usr/local/<library-dir>/libOpenCL.so`
 - `/usr/lib/libOpenCL.so`
-- `/usr/local/lib/libOpenCL.so.1`
 - `/usr/local/lib/libOpenCL.so`
-- `/opt/intel/opencl/lib64/libOpenCL.so.1`
+- `/usr/lib64/libOpenCL.so`
+- `/usr/local/lib64/libOpenCL.so`
 - `/opt/intel/opencl/lib64/libOpenCL.so`
-- `/glob/development-tools/oneapi/inteloneapi/compiler/latest/linux/lib/libOpenCL.so.1`
 - `/glob/development-tools/oneapi/inteloneapi/compiler/latest/linux/lib/libOpenCL.so`
+
+> Note: Libraries are searched with and without the `.1` version number, and duplicate paths are removed.
 
 For Android:
 
