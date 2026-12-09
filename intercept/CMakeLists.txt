@@ -93,7 +93,7 @@ add_library(OpenCL SHARED
 )
 # The OpenCL ICD loader is currently always version 1.2 and soversion 1:
 set_target_properties(OpenCL PROPERTIES VERSION "1.2" SOVERSION "1")
-target_link_libraries(OpenCL ${CMAKE_DL_LIBS})
+target_link_libraries(OpenCL PRIVATE ${CMAKE_DL_LIBS})
 
 # This uses modules from: https://github.com/rpavlik/cmake-modules
 # to get Git revision information and put it in the generated files:
@@ -232,21 +232,21 @@ if(WIN32)
 elseif(${CMAKE_SYSTEM_NAME} STREQUAL "Linux")
     target_compile_options(OpenCL PRIVATE -Wall)
     set_target_properties(OpenCL PROPERTIES LINK_FLAGS "-Wl,--version-script -Wl,${CMAKE_CURRENT_SOURCE_DIR}/src/clIntercept.map")
-    target_link_libraries(OpenCL ${CMAKE_THREAD_LIBS_INIT})
+    target_link_libraries(OpenCL PRIVATE Threads::Threads)
 elseif(${CMAKE_SYSTEM_NAME} STREQUAL "FreeBSD")
     target_compile_options(OpenCL PRIVATE -Wall)
     set_target_properties(OpenCL PROPERTIES LINK_FLAGS "-Wl,--version-script -Wl,${CMAKE_CURRENT_SOURCE_DIR}/src/clIntercept.map")
-    target_link_libraries(OpenCL ${CMAKE_THREAD_LIBS_INIT} procstat util)
+    target_link_libraries(OpenCL PRIVATE Threads::Threads procstat util)
 elseif(${CMAKE_SYSTEM_NAME} STREQUAL "Android")
     target_compile_options(OpenCL PRIVATE -Wall)
     set_target_properties(OpenCL PROPERTIES LINK_FLAGS "-Wl,--version-script -Wl,${CMAKE_CURRENT_SOURCE_DIR}/src/clIntercept.map")
-    target_link_libraries(OpenCL ${CMAKE_THREAD_LIBS_INIT} log)
+    target_link_libraries(OpenCL PRIVATE Threads::Threads log)
 elseif(APPLE)
     find_package(OpenCL REQUIRED)
     # TODO: Can we switch this to target_compile_options?  Something like:
     #target_compile_options(OpenCL PRIVATE -Wall -stdlib=libc++ -arch i386 -arch x86_64)
     set_target_properties(OpenCL PROPERTIES COMPILE_FLAGS "-g -Wall -stdlib=libc++ -arch i386 -arch x86_64")
-    target_link_libraries(OpenCL OpenCL::OpenCL)
+    target_link_libraries(OpenCL PRIVATE OpenCL::OpenCL)
 endif()
 
 # ITT Support (optional)
@@ -272,7 +272,7 @@ if(ENABLE_ITT)
     target_compile_definitions(OpenCL PRIVATE USE_ITT)
     target_include_directories(OpenCL PRIVATE ${VTUNE_INCLUDE_DIR})
     message(STATUS "VTune ITTNotify Lib is: ${VTUNE_ITTNOTIFY_LIB}")
-    target_link_libraries(OpenCL ${VTUNE_ITTNOTIFY_LIB} ${CMAKE_THREAD_LIBS_INIT})
+    target_link_libraries(OpenCL PRIVATE ${VTUNE_ITTNOTIFY_LIB} Threads::Threads)
 endif()
 
 # Thread Sanitizer Support (optional)
