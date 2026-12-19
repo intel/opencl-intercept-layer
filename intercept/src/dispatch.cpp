@@ -12078,6 +12078,61 @@ CL_API_ENTRY cl_int CL_API_CALL clGetMutableCommandInfoKHR(
     NULL_FUNCTION_POINTER_RETURN_ERROR(CL_INVALID_MUTABLE_COMMAND_KHR);
 }
 
+///////////////////////////////////////////////////////////////////////////////
+//
+// cl_khr_cooperative_matrix
+CL_API_ENTRY cl_int CL_API_CALL clGetDeviceCooperativeMatrixInfoKHR(
+    cl_device_id device,
+    cl_device_cooperative_matrix_info_khr param_name,
+    size_t input_value_size,
+    const void* input_value,
+    size_t param_value_size,
+    void* param_value,
+    size_t* param_value_size_ret)
+{
+    CLIntercept*    pIntercept = GetIntercept();
+
+    if( pIntercept )
+    {
+        const auto& dispatchX = pIntercept->dispatchX(device);
+        if( dispatchX.clGetDeviceCooperativeMatrixInfoKHR )
+        {
+            GET_ENQUEUE_COUNTER();
+
+            std::string deviceInfo;
+            if( pIntercept->config().CallLogging )
+            {
+                pIntercept->getDeviceInfoString(
+                    1,
+                    &device,
+                    deviceInfo );
+            }
+            CALL_LOGGING_ENTER( "device = %s, param_name = %s (%08X)",
+                deviceInfo.c_str(),
+                pIntercept->enumName().name( param_name ).c_str(),
+                param_name );
+            HOST_PERFORMANCE_TIMING_START();
+
+            cl_int  retVal = dispatchX.clGetDeviceCooperativeMatrixInfoKHR(
+                device,
+                param_name,
+                input_value_size,
+                input_value,
+                param_value_size,
+                param_value,
+                param_value_size_ret );
+
+            HOST_PERFORMANCE_TIMING_END();
+            CHECK_ERROR( retVal );
+            CALL_LOGGING_EXIT( retVal );
+
+            return retVal;
+        }
+    }
+
+    NULL_FUNCTION_POINTER_RETURN_ERROR(CL_INVALID_DEVICE);
+}
+
 #if defined(__APPLE__)
 #include "OS/OS_mac_interpose.h"
 #endif
