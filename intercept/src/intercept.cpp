@@ -13836,27 +13836,24 @@ void* CLIntercept::getExtensionFunctionAddress(
     CHECK_RETURN_EXTENSION_FUNCTION( clEnqueueReleaseDX9MediaSurfacesKHR );
 #endif
 
-    // cl_khr_command_buffer (beta)
-    if( config().BetaExtensionIntercepting )
-    {
-        CHECK_RETURN_EXTENSION_FUNCTION( clCreateCommandBufferKHR );
-        CHECK_RETURN_EXTENSION_FUNCTION( clFinalizeCommandBufferKHR );
-        CHECK_RETURN_EXTENSION_FUNCTION( clRetainCommandBufferKHR );
-        CHECK_RETURN_EXTENSION_FUNCTION( clReleaseCommandBufferKHR );
-        CHECK_RETURN_EXTENSION_FUNCTION( clEnqueueCommandBufferKHR );
-        CHECK_RETURN_EXTENSION_FUNCTION( clCommandBarrierWithWaitListKHR );
-        CHECK_RETURN_EXTENSION_FUNCTION( clCommandCopyBufferKHR );
-        CHECK_RETURN_EXTENSION_FUNCTION( clCommandCopyBufferRectKHR );
-        CHECK_RETURN_EXTENSION_FUNCTION( clCommandCopyBufferToImageKHR );
-        CHECK_RETURN_EXTENSION_FUNCTION( clCommandCopyImageKHR );
-        CHECK_RETURN_EXTENSION_FUNCTION( clCommandCopyImageToBufferKHR );
-        CHECK_RETURN_EXTENSION_FUNCTION( clCommandFillBufferKHR );
-        CHECK_RETURN_EXTENSION_FUNCTION( clCommandFillImageKHR );
-        CHECK_RETURN_EXTENSION_FUNCTION( clCommandSVMMemcpyKHR );
-        CHECK_RETURN_EXTENSION_FUNCTION( clCommandSVMMemFillKHR );
-        CHECK_RETURN_EXTENSION_FUNCTION( clCommandNDRangeKernelKHR );
-        CHECK_RETURN_EXTENSION_FUNCTION( clGetCommandBufferInfoKHR );
-    }
+    // cl_khr_command_buffer
+    CHECK_RETURN_EXTENSION_FUNCTION( clCreateCommandBufferKHR );
+    CHECK_RETURN_EXTENSION_FUNCTION( clFinalizeCommandBufferKHR );
+    CHECK_RETURN_EXTENSION_FUNCTION( clRetainCommandBufferKHR );
+    CHECK_RETURN_EXTENSION_FUNCTION( clReleaseCommandBufferKHR );
+    CHECK_RETURN_EXTENSION_FUNCTION( clEnqueueCommandBufferKHR );
+    CHECK_RETURN_EXTENSION_FUNCTION( clCommandBarrierWithWaitListKHR );
+    CHECK_RETURN_EXTENSION_FUNCTION( clCommandCopyBufferKHR );
+    CHECK_RETURN_EXTENSION_FUNCTION( clCommandCopyBufferRectKHR );
+    CHECK_RETURN_EXTENSION_FUNCTION( clCommandCopyBufferToImageKHR );
+    CHECK_RETURN_EXTENSION_FUNCTION( clCommandCopyImageKHR );
+    CHECK_RETURN_EXTENSION_FUNCTION( clCommandCopyImageToBufferKHR );
+    CHECK_RETURN_EXTENSION_FUNCTION( clCommandFillBufferKHR );
+    CHECK_RETURN_EXTENSION_FUNCTION( clCommandFillImageKHR );
+    CHECK_RETURN_EXTENSION_FUNCTION( clCommandSVMMemcpyKHR );
+    CHECK_RETURN_EXTENSION_FUNCTION( clCommandSVMMemFillKHR );
+    CHECK_RETURN_EXTENSION_FUNCTION( clCommandNDRangeKernelKHR );
+    CHECK_RETURN_EXTENSION_FUNCTION( clGetCommandBufferInfoKHR );
 
     // cl_khr_command_buffer_multi_device (beta)
     if( config().BetaExtensionIntercepting )
