@@ -378,6 +378,16 @@ struct CLdispatchX
         void* param_value,
         size_t* param_value_size_ret) ;
 
+    // cl_khr_cooperative_matrix
+    cl_int (CL_API_CALL *clGetDeviceCooperativeMatrixInfoKHR) (
+        cl_device_id device,
+        cl_device_cooperative_matrix_info_khr param_name,
+        size_t input_value_size,
+        const void* input_value,
+        size_t param_value_size,
+        void* param_value,
+        size_t* param_value_size_ret);
+
     // cl_khr_create_command_queue
     cl_command_queue    (CL_API_CALL *clCreateCommandQueueWithPropertiesKHR) (
         cl_context context,

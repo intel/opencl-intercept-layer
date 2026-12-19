@@ -13871,6 +13871,9 @@ void* CLIntercept::getExtensionFunctionAddress(
         CHECK_RETURN_EXTENSION_FUNCTION( clGetMutableCommandInfoKHR );
     }
 
+    // cl_khr_cooperative_matrix
+    CHECK_RETURN_EXTENSION_FUNCTION( clGetDeviceCooperativeMatrixInfoKHR );
+
     // cl_khr_create_command_queue
     CHECK_RETURN_EXTENSION_FUNCTION( clCreateCommandQueueWithPropertiesKHR );
 

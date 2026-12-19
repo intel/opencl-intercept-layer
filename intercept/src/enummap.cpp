@@ -773,6 +773,12 @@ CEnumNameMap::CEnumNameMap()
 
     //CL_COMMAND_BUFFER_STATE_FINALIZED_KHR                 2
 
+    // cl_khr_cooperative_matrix
+    ADD_ENUM_NAME( m_cl_int, CL_DEVICE_COOPERATIVE_MATRIX_POINTER_ALIGNMENT_KHR );
+    ADD_ENUM_NAME( m_cl_int, CL_DEVICE_COOPERATIVE_MATRIX_STRIDE_MULTIPLE_KHR );
+    ADD_ENUM_NAME( m_cl_int, CL_DEVICE_COOPERATIVE_MATRIX_DEFAULT_SUB_GROUP_VARIANTS_KHR );
+    ADD_ENUM_NAME( m_cl_int, CL_DEVICE_COOPERATIVE_MATRIX_SUB_GROUP_VARIANTS_KHR );
+
     // cl_khr_extended_versioning extension
     // Most enums for this extension were promoted to OpenCL 3.0.
     //CL_PLATFORM_NUMERIC_VERSION_KHR
