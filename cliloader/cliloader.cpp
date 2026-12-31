@@ -98,7 +98,7 @@ static void getCommandLine(char *argv[], int startArg)
 
 bool do_DLL_load = true;
 
-#else
+#else // not Windows
 
 #include <limits.h>
 #include <stdio.h>
@@ -122,11 +122,13 @@ bool do_DLL_load = true;
 #define LIB_EXTENSION "dylib"
 #define LD_LIBRARY_PATH_ENV "DYLD_LIBRARY_PATH"
 #define LD_PRELOAD_ENV "DYLD_INSERT_LIBRARIES"
-#else
+#else // not Apple
 #define LIB_EXTENSION "so"
 #define LD_LIBRARY_PATH_ENV "LD_LIBRARY_PATH"
 #define LD_PRELOAD_ENV "LD_PRELOAD"
 #endif
+
+#define OPENCL_LAYERS_ENV "OPENCL_LAYERS"
 
 #ifndef CLILOADER_LIB_DIR
 #define CLILOADER_LIB_DIR "lib"
@@ -157,13 +159,24 @@ static bool fileExists( const std::string& name )
 static bool getEnvVars(
     const std::string& path,
     std::string& ld_preload,
-    std::string& ld_library_path )
+    std::string& ld_library_path,
+    bool addToLayerFront,
+    std::string& opencl_layers )
 {
     std::string name = path + "/libOpenCL." LIB_EXTENSION;
     bool found = fileExists( name );
     if( found )
     {
-        // Construct new LD_LIBRARY_PATH:
+        // Add intercept library to LD_PRELOAD:
+        ld_preload = name;
+        const char *old_ld_preload = getenv(LD_PRELOAD_ENV);
+        if( old_ld_preload )
+        {
+            ld_preload += ":";
+            ld_preload += old_ld_preload;
+        }
+
+        // Add intercept path to LD_LIBRARY_PATH:
         ld_library_path = path;
         const char *old_ld_library_path = getenv(LD_LIBRARY_PATH_ENV);
         if( old_ld_library_path )
@@ -172,13 +185,22 @@ static bool getEnvVars(
             ld_library_path += old_ld_library_path;
         }
 
-        // Add intercept library to LD_PRELOAD:
-        ld_preload = path + "/libOpenCL." + LIB_EXTENSION;
-        const char *old_ld_preload = getenv(LD_PRELOAD_ENV);
-        if( old_ld_preload )
+        // Add the intercept library to OPENCL_LAYERS;
+        opencl_layers = name;
+        const char *old_opencl_layers = getenv(OPENCL_LAYERS_ENV);
+        if( old_opencl_layers )
         {
-            ld_preload += ":";
-            ld_preload += old_ld_preload;
+            if( addToLayerFront )
+            {
+                opencl_layers += ":";
+                opencl_layers += old_opencl_layers;
+            }
+            else
+            {
+                opencl_layers = old_opencl_layers;
+                opencl_layers += ":";
+                opencl_layers += name;
+            }
         }
     }
     return found;
@@ -192,6 +214,9 @@ bool set_LD_LIBRARY_PATH = true;
 bool set_LD_PRELOAD = true;
 
 #endif
+
+bool set_OPENCL_LAYERS = false;
+bool addToLayerFront = false;
 
 static void checkSetEnv(const char* name, const char* value)
 {
@@ -321,7 +346,7 @@ static std::string getProcessDirectory()
     DEBUG("process directory is %s\n", processName);
     return std::string(processName);
 
-#else
+#else // unknown OS
 #pragma message("Need to implement getProcessDirectory()")
     return std::string();
 #endif
@@ -350,7 +375,7 @@ static std::string getDefaultDumpDirectory()
     dumpDir += "/";
     dumpDir += cDumpDirectoryName;
     dumpDir += "/<executable name>";
-#else
+#else // unknown OS
 #pragma message("Need to implement getDefaultDumpDirectory()")
     dumpDir = "unknown";
 #endif
@@ -385,6 +410,17 @@ static bool parseArguments(int argc, char *argv[])
         {
             printMetricDevices();
             return false;
+        }
+        else if (!strcmp(argv[i], "--layer") || !strcmp(argv[i], "--layer-back"))
+        {
+#if defined(_WIN32)
+            do_DLL_load = false;
+#else // not Windows
+            set_LD_LIBRARY_PATH = false;
+            set_LD_PRELOAD = false;
+#endif
+            set_OPENCL_LAYERS = true;
+            addToLayerFront = !strcmp(argv[i], "--layer");
         }
 #if defined(_WIN32)
         else if( !strcmp(argv[i], "--no-DLL-load") )
@@ -622,7 +658,7 @@ static bool parseArguments(int argc, char *argv[])
     if( unknownOption ||
 #if defined(_WIN32)
         commandLine.size() == 0
-#else
+#else // not Windows
         appArgs == NULL
 #endif
         )
@@ -639,6 +675,8 @@ static bool parseArguments(int argc, char *argv[])
             "  --controls                       Print All Controls and Exit\n"
             "  --metrics                        Print All MDAPI Metrics and Exit\n"
             "  --mdapi-devices                  Print All MDAPI Devices and Exit\n"
+            "  --layer                          Configure as the First ICD Loader Layer\n"
+            "  --layer-back                     Configure as the Last ICD Loader Layer\n"
 #if defined(_WIN32)
             "  --no-DLL-load                    Do Not Load the Intercept DLL Into The Child Process\n"
 #else // not Windows
@@ -887,32 +925,33 @@ int main(int argc, char *argv[])
 
 #else // not Windows
 
-    if( set_LD_PRELOAD || set_LD_LIBRARY_PATH )
+    if( set_LD_PRELOAD || set_LD_LIBRARY_PATH || set_OPENCL_LAYERS )
     {
         std::string ld_preload;
         std::string ld_library_path;
+        std::string opencl_layers;
 
         // Look for the CLIntercept shared library.
         // First, check the current directory.
-        bool found = getEnvVars( path, ld_preload, ld_library_path );
+        bool found = getEnvVars( path, ld_preload, ld_library_path, addToLayerFront, opencl_layers );
         if( found == false )
         {
             // Next, check the parent directory.
             std::string libPath = path + "/..";
-            found = getEnvVars( libPath, ld_preload, ld_library_path );
+            found = getEnvVars( libPath, ld_preload, ld_library_path, addToLayerFront, opencl_layers  );
         }
         if( found == false )
         {
             // Next, check a lib directory.
             std::string libPath = path + "/../" + CLILOADER_LIB_DIR;
-            found = getEnvVars( libPath, ld_preload, ld_library_path );
+            found = getEnvVars( libPath, ld_preload, ld_library_path, addToLayerFront, opencl_layers  );
         }
         if( found == false )
         {
             // Next, check for an intercept directory.
             // This is for running cliloader straight from a CMake directory.
             std::string libPath = path + "/../intercept";
-            found = getEnvVars( libPath, ld_preload, ld_library_path );
+            found = getEnvVars( libPath, ld_preload, ld_library_path, addToLayerFront, opencl_layers  );
         }
         if( found )
         {
@@ -921,11 +960,15 @@ int main(int argc, char *argv[])
                 DEBUG("New %s is %s\n", LD_PRELOAD_ENV, ld_preload.c_str());
                 SETENV(LD_PRELOAD_ENV, ld_preload.c_str());
             }
-
             if( set_LD_LIBRARY_PATH )
             {
                 DEBUG("New %s is %s\n", LD_LIBRARY_PATH_ENV, ld_library_path.c_str());
                 SETENV(LD_LIBRARY_PATH_ENV, ld_library_path.c_str());
+            }
+            if( set_OPENCL_LAYERS )
+            {
+                DEBUG("new %s is %s\n", OPENCL_LAYERS_ENV, opencl_layers.c_str());
+                SETENV(OPENCL_LAYERS_ENV, opencl_layers.c_str());
             }
         }
         else
