@@ -96,6 +96,37 @@ static void getCommandLine(char *argv[], int startArg)
 #define GETENV( _name, _value ) _dupenv_s( &_value, NULL, _name )
 #define FREEENV( _value ) free( _value )
 
+#define OPENCL_LAYERS_ENV "OPENCL_LAYERS"
+#define ENV_SEPARATOR ";"
+
+static bool getEnvVars(
+    const std::string& dllpath,
+    bool addToLayerFront,
+    std::string& opencl_layers )
+{
+    opencl_layers = dllpath;
+
+    char* old_opencl_layers = NULL;
+    _dupenv_s( &old_opencl_layers, NULL, OPENCL_LAYERS_ENV );
+    if( old_opencl_layers && old_opencl_layers[0] )
+    {
+        if( addToLayerFront )
+        {
+            opencl_layers += ENV_SEPARATOR;
+            opencl_layers += old_opencl_layers;
+        }
+        else
+        {
+            opencl_layers = old_opencl_layers;
+            opencl_layers += ENV_SEPARATOR;
+            opencl_layers += dllpath;
+        }
+    }
+    free( old_opencl_layers );
+
+    return true;
+}
+
 bool do_DLL_load = true;
 
 #else // not Windows
@@ -117,6 +148,9 @@ bool do_DLL_load = true;
 #include <libutil.h>
 #endif
 
+#define ENV_SEPARATOR ":"
+#define OPENCL_LAYERS_ENV "OPENCL_LAYERS"
+
 #ifdef __APPLE__
 // Note: OSX has not been tested and may not work!
 #define LIB_EXTENSION "dylib"
@@ -127,8 +161,6 @@ bool do_DLL_load = true;
 #define LD_LIBRARY_PATH_ENV "LD_LIBRARY_PATH"
 #define LD_PRELOAD_ENV "LD_PRELOAD"
 #endif
-
-#define OPENCL_LAYERS_ENV "OPENCL_LAYERS"
 
 #ifndef CLILOADER_LIB_DIR
 #define CLILOADER_LIB_DIR "lib"
@@ -170,35 +202,35 @@ static bool getEnvVars(
         // Add intercept library to LD_PRELOAD:
         ld_preload = name;
         const char *old_ld_preload = getenv(LD_PRELOAD_ENV);
-        if( old_ld_preload )
+        if( old_ld_preload && old_ld_preload[0] )
         {
-            ld_preload += ":";
+            ld_preload += ENV_SEPARATOR;
             ld_preload += old_ld_preload;
         }
 
         // Add intercept path to LD_LIBRARY_PATH:
         ld_library_path = path;
         const char *old_ld_library_path = getenv(LD_LIBRARY_PATH_ENV);
-        if( old_ld_library_path )
+        if( old_ld_library_path && old_ld_library_path[0] )
         {
-            ld_library_path += ":";
+            ld_library_path += ENV_SEPARATOR;
             ld_library_path += old_ld_library_path;
         }
 
         // Add the intercept library to OPENCL_LAYERS;
         opencl_layers = name;
         const char *old_opencl_layers = getenv(OPENCL_LAYERS_ENV);
-        if( old_opencl_layers )
+        if( old_opencl_layers && old_opencl_layers[0] )
         {
             if( addToLayerFront )
             {
-                opencl_layers += ":";
+                opencl_layers += ENV_SEPARATOR;
                 opencl_layers += old_opencl_layers;
             }
             else
             {
                 opencl_layers = old_opencl_layers;
-                opencl_layers += ":";
+                opencl_layers += ENV_SEPARATOR;
                 opencl_layers += name;
             }
         }
@@ -224,12 +256,15 @@ static void checkSetEnv(const char* name, const char* value)
 
     GETENV(name, oldValue);
 
-    if (oldValue != NULL && value != NULL && strcmp(value, oldValue)) {
+    if (oldValue != NULL && value != NULL && strcmp(value, oldValue))
+    {
         fprintf(stderr, "cliloader warning: forcing environment variable %s from %s to %s\n",
             name,
             oldValue,
             value);
-    } else {
+    }
+    else
+    {
         DEBUG("setting environment variable %s to %s\n", name, value);
     }
 
@@ -785,6 +820,14 @@ int main(int argc, char *argv[])
     DEBUG("got pointer to init function\n");
 
     // The DLL exists and we're able to get the initialization function.
+
+    if( set_OPENCL_LAYERS )
+    {
+        std::string opencl_layers;
+        getEnvVars( dllpath, addToLayerFront, opencl_layers );
+        DEBUG("new %s is %s\n", OPENCL_LAYERS_ENV, opencl_layers.c_str());
+        SETENV(OPENCL_LAYERS_ENV, opencl_layers.c_str());
+    }
 
     // Create child process in suspended state:
     DEBUG("creating child process with command line: %s\n", commandLine.c_str());

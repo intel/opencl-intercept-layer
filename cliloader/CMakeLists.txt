@@ -29,7 +29,7 @@ if(CMAKE_DL_LIBS)
 endif()
 
 if(WIN32)
-    target_link_libraries(cliloader SetupAPI Shlwapi)
+    target_link_libraries(cliloader setupapi shlwapi)
 endif()
 if(${CMAKE_SYSTEM_NAME} STREQUAL "FreeBSD")
     target_link_libraries(cliloader PRIVATE procstat util)
