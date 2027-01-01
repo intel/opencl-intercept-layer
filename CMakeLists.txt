@@ -9,7 +9,10 @@ set(CMAKE_BUILD_WITH_INSTALL_RPATH TRUE)
 set(CMAKE_CXX_STANDARD 11)
 #set(CMAKE_VERBOSE_MAKEFILE ON)
 
-project(CLIntercept VERSION 3.0.6 LANGUAGES CXX)
+# Note: The project version convention is:
+#  Major.Minor.YYMMR, where Major and Minor are OpenCL version numbers,
+#  YY is the year, MM is the month, and R is the release number for that month.
+project(CLIntercept VERSION 3.1.26120 LANGUAGES CXX)
 
 if(NOT CMAKE_BUILD_TYPE)
     message(STATUS "No build type selected, default to RelWithDebInfo")
