@@ -8,7 +8,7 @@
 
 #include "common.h"
 #include <windows.h>
-#include <Psapi.h>
+#include <psapi.h>
 
 static void replaceFunction(
     PIMAGE_THUNK_DATA thunk,
@@ -41,7 +41,7 @@ static void replaceFunction(
     }
 }
 
-#define REPLACE_FUNCTION( _name, _fname ) if( !strcmp(_name, #_fname) ) { replaceFunction( firstThunk, _fname ); }
+#define REPLACE_FUNCTION( _name, _fname ) if( !strcmp(_name, #_fname) ) { replaceFunction( firstThunk, (void*)_fname ); }
 
 extern "C" __declspec(dllexport)
 DWORD cliprof_init( void* dummy )

@@ -6,7 +6,7 @@
 
 #pragma once
 
-#include <Windows.h>
+#include <windows.h>
 #include <string>
 #include <stdint.h>
 
@@ -246,7 +246,7 @@ inline void* Services::GetFunctionPointer(
     if( pLibrary )
     {
         HMODULE hModule = (HMODULE)pLibrary;
-        return ::GetProcAddress( hModule, functionName.c_str() );
+        return (void*)::GetProcAddress( hModule, functionName.c_str() );
     }
     else
     {

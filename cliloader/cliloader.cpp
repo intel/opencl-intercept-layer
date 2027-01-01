@@ -96,9 +96,40 @@ static void getCommandLine(char *argv[], int startArg)
 #define GETENV( _name, _value ) _dupenv_s( &_value, NULL, _name )
 #define FREEENV( _value ) free( _value )
 
+#define OPENCL_LAYERS_ENV "OPENCL_LAYERS"
+#define ENV_SEPARATOR ";"
+
+static bool getEnvVars(
+    const std::string& dllpath,
+    bool addToLayerFront,
+    std::string& opencl_layers )
+{
+    opencl_layers = dllpath;
+
+    char* old_opencl_layers = NULL;
+    _dupenv_s( &old_opencl_layers, NULL, OPENCL_LAYERS_ENV );
+    if( old_opencl_layers && old_opencl_layers[0] )
+    {
+        if( addToLayerFront )
+        {
+            opencl_layers += ENV_SEPARATOR;
+            opencl_layers += old_opencl_layers;
+        }
+        else
+        {
+            opencl_layers = old_opencl_layers;
+            opencl_layers += ENV_SEPARATOR;
+            opencl_layers += dllpath;
+        }
+    }
+    free( old_opencl_layers );
+
+    return true;
+}
+
 bool do_DLL_load = true;
 
-#else
+#else // not Windows
 
 #include <limits.h>
 #include <stdio.h>
@@ -117,12 +148,15 @@ bool do_DLL_load = true;
 #include <libutil.h>
 #endif
 
+#define ENV_SEPARATOR ":"
+#define OPENCL_LAYERS_ENV "OPENCL_LAYERS"
+
 #ifdef __APPLE__
 // Note: OSX has not been tested and may not work!
 #define LIB_EXTENSION "dylib"
 #define LD_LIBRARY_PATH_ENV "DYLD_LIBRARY_PATH"
 #define LD_PRELOAD_ENV "DYLD_INSERT_LIBRARIES"
-#else
+#else // not Apple
 #define LIB_EXTENSION "so"
 #define LD_LIBRARY_PATH_ENV "LD_LIBRARY_PATH"
 #define LD_PRELOAD_ENV "LD_PRELOAD"
@@ -157,28 +191,48 @@ static bool fileExists( const std::string& name )
 static bool getEnvVars(
     const std::string& path,
     std::string& ld_preload,
-    std::string& ld_library_path )
+    std::string& ld_library_path,
+    bool addToLayerFront,
+    std::string& opencl_layers )
 {
     std::string name = path + "/libOpenCL." LIB_EXTENSION;
     bool found = fileExists( name );
     if( found )
     {
-        // Construct new LD_LIBRARY_PATH:
+        // Add intercept library to LD_PRELOAD:
+        ld_preload = name;
+        const char *old_ld_preload = getenv(LD_PRELOAD_ENV);
+        if( old_ld_preload && old_ld_preload[0] )
+        {
+            ld_preload += ENV_SEPARATOR;
+            ld_preload += old_ld_preload;
+        }
+
+        // Add intercept path to LD_LIBRARY_PATH:
         ld_library_path = path;
         const char *old_ld_library_path = getenv(LD_LIBRARY_PATH_ENV);
-        if( old_ld_library_path )
+        if( old_ld_library_path && old_ld_library_path[0] )
         {
-            ld_library_path += ":";
+            ld_library_path += ENV_SEPARATOR;
             ld_library_path += old_ld_library_path;
         }
 
-        // Add intercept library to LD_PRELOAD:
-        ld_preload = path + "/libOpenCL." + LIB_EXTENSION;
-        const char *old_ld_preload = getenv(LD_PRELOAD_ENV);
-        if( old_ld_preload )
+        // Add the intercept library to OPENCL_LAYERS;
+        opencl_layers = name;
+        const char *old_opencl_layers = getenv(OPENCL_LAYERS_ENV);
+        if( old_opencl_layers && old_opencl_layers[0] )
         {
-            ld_preload += ":";
-            ld_preload += old_ld_preload;
+            if( addToLayerFront )
+            {
+                opencl_layers += ENV_SEPARATOR;
+                opencl_layers += old_opencl_layers;
+            }
+            else
+            {
+                opencl_layers = old_opencl_layers;
+                opencl_layers += ENV_SEPARATOR;
+                opencl_layers += name;
+            }
         }
     }
     return found;
@@ -193,18 +247,24 @@ bool set_LD_PRELOAD = true;
 
 #endif
 
+bool set_OPENCL_LAYERS = false;
+bool addToLayerFront = false;
+
 static void checkSetEnv(const char* name, const char* value)
 {
     char* oldValue = NULL;
 
     GETENV(name, oldValue);
 
-    if (oldValue != NULL && value != NULL && strcmp(value, oldValue)) {
+    if (oldValue != NULL && value != NULL && strcmp(value, oldValue))
+    {
         fprintf(stderr, "cliloader warning: forcing environment variable %s from %s to %s\n",
             name,
             oldValue,
             value);
-    } else {
+    }
+    else
+    {
         DEBUG("setting environment variable %s to %s\n", name, value);
     }
 
@@ -321,7 +381,7 @@ static std::string getProcessDirectory()
     DEBUG("process directory is %s\n", processName);
     return std::string(processName);
 
-#else
+#else // unknown OS
 #pragma message("Need to implement getProcessDirectory()")
     return std::string();
 #endif
@@ -350,7 +410,7 @@ static std::string getDefaultDumpDirectory()
     dumpDir += "/";
     dumpDir += cDumpDirectoryName;
     dumpDir += "/<executable name>";
-#else
+#else // unknown OS
 #pragma message("Need to implement getDefaultDumpDirectory()")
     dumpDir = "unknown";
 #endif
@@ -385,6 +445,17 @@ static bool parseArguments(int argc, char *argv[])
         {
             printMetricDevices();
             return false;
+        }
+        else if (!strcmp(argv[i], "--layer") || !strcmp(argv[i], "--layer-back"))
+        {
+#if defined(_WIN32)
+            do_DLL_load = false;
+#else // not Windows
+            set_LD_LIBRARY_PATH = false;
+            set_LD_PRELOAD = false;
+#endif
+            set_OPENCL_LAYERS = true;
+            addToLayerFront = !strcmp(argv[i], "--layer");
         }
 #if defined(_WIN32)
         else if( !strcmp(argv[i], "--no-DLL-load") )
@@ -622,7 +693,7 @@ static bool parseArguments(int argc, char *argv[])
     if( unknownOption ||
 #if defined(_WIN32)
         commandLine.size() == 0
-#else
+#else // not Windows
         appArgs == NULL
 #endif
         )
@@ -639,6 +710,8 @@ static bool parseArguments(int argc, char *argv[])
             "  --controls                       Print All Controls and Exit\n"
             "  --metrics                        Print All MDAPI Metrics and Exit\n"
             "  --mdapi-devices                  Print All MDAPI Devices and Exit\n"
+            "  --layer                          Configure as the First ICD Loader Layer\n"
+            "  --layer-back                     Configure as the Last ICD Loader Layer\n"
 #if defined(_WIN32)
             "  --no-DLL-load                    Do Not Load the Intercept DLL Into The Child Process\n"
 #else // not Windows
@@ -708,45 +781,59 @@ int main(int argc, char *argv[])
 
 #if defined(_WIN32)
 
-    // Get the existing value of the "SuppressLogging" control.
-    // We will suppress logging while loading the intercept DLL
-    // into this process, to avoid seeing loading twice.
-    char* envVal = NULL;
-    size_t  len = 0;
-    errno_t err = _dupenv_s( &envVal, &len, "CLI_SuppressLogging" );
-    DEBUG("CLI_SuppressLogging is currently: %s\n", envVal ? envVal : "");
+    HMODULE dll = nullptr;
+    LPTHREAD_START_ROUTINE cliprof_init = nullptr;
 
-    SETENV("CLI_SuppressLogging", "1");
-
-    std::string dllpath = path + "\\opencl.dll";
+    const std::string dllpath = path + "\\opencl.dll";
     DEBUG("path to OpenCL.dll is: %s\n", dllpath.c_str());
 
-    // First things first.  Load the intercept DLL into this process, and
-    // try to get the function pointer to the init function.  If we can't
-    // do this, there's no need to go further.
-    HMODULE dll = LoadLibraryA(dllpath.c_str());
-    if( dll == NULL )
+    if( set_OPENCL_LAYERS )
     {
-        die("loading DLL");
-    }
-    DEBUG("loaded DLL\n");
-
-    SETENV("CLI_SuppressLogging", envVal ? envVal : "");
-    if( envVal )
-    {
-        free( envVal );
+        std::string opencl_layers;
+        getEnvVars( dllpath, addToLayerFront, opencl_layers );
+        DEBUG("new %s is %s\n", OPENCL_LAYERS_ENV, opencl_layers.c_str());
+        SETENV(OPENCL_LAYERS_ENV, opencl_layers.c_str());
     }
 
-    LPTHREAD_START_ROUTINE cliprof_init = (LPTHREAD_START_ROUTINE)GetProcAddress(
-        dll,
-        "cliprof_init" );
-    if( cliprof_init == NULL )
+    if( do_DLL_load )
     {
-        die("getting initialization function from DLL");
-    }
-    DEBUG("got pointer to init function\n");
+        // Get the existing value of the "SuppressLogging" control.
+        // We will suppress logging while loading the intercept DLL
+        // into this process, to avoid seeing loading twice.
+        char* envVal = NULL;
+        size_t  len = 0;
+        errno_t err = _dupenv_s( &envVal, &len, "CLI_SuppressLogging" );
+        DEBUG("CLI_SuppressLogging is currently: %s\n", envVal ? envVal : "");
 
-    // The DLL exists and we're able to get the initialization function.
+        SETENV("CLI_SuppressLogging", "1");
+
+        // First things first.  Load the intercept DLL into this process, and
+        // try to get the function pointer to the init function.  If we can't
+        // do this, there's no need to go further.
+        dll = LoadLibraryA(dllpath.c_str());
+        if( dll == NULL )
+        {
+            die("loading DLL");
+        }
+        DEBUG("loaded DLL\n");
+
+        SETENV("CLI_SuppressLogging", envVal ? envVal : "");
+        if( envVal )
+        {
+            free( envVal );
+        }
+
+        cliprof_init = (LPTHREAD_START_ROUTINE)GetProcAddress(
+            dll,
+            "cliprof_init" );
+        if( cliprof_init == NULL )
+        {
+            die("getting initialization function from DLL");
+        }
+        DEBUG("got pointer to init function\n");
+
+        // The DLL exists and we're able to get the initialization function.
+    }
 
     // Create child process in suspended state:
     DEBUG("creating child process with command line: %s\n", commandLine.c_str());
@@ -854,11 +941,11 @@ int main(int argc, char *argv[])
                 CloseHandle(childThread);
                 DEBUG("cleaned up child thread to replace functions\n");
             }
+
+            FreeModule(dll);
+            DEBUG("closed dll handle\n");
         }
     }
-
-    FreeModule(dll);
-    DEBUG("closed dll handle\n");
 
     // Resume child process:
     DEBUG("resuming child process\n");
@@ -887,32 +974,33 @@ int main(int argc, char *argv[])
 
 #else // not Windows
 
-    if( set_LD_PRELOAD || set_LD_LIBRARY_PATH )
+    if( set_LD_PRELOAD || set_LD_LIBRARY_PATH || set_OPENCL_LAYERS )
     {
         std::string ld_preload;
         std::string ld_library_path;
+        std::string opencl_layers;
 
         // Look for the CLIntercept shared library.
         // First, check the current directory.
-        bool found = getEnvVars( path, ld_preload, ld_library_path );
+        bool found = getEnvVars( path, ld_preload, ld_library_path, addToLayerFront, opencl_layers );
         if( found == false )
         {
             // Next, check the parent directory.
             std::string libPath = path + "/..";
-            found = getEnvVars( libPath, ld_preload, ld_library_path );
+            found = getEnvVars( libPath, ld_preload, ld_library_path, addToLayerFront, opencl_layers  );
         }
         if( found == false )
         {
             // Next, check a lib directory.
             std::string libPath = path + "/../" + CLILOADER_LIB_DIR;
-            found = getEnvVars( libPath, ld_preload, ld_library_path );
+            found = getEnvVars( libPath, ld_preload, ld_library_path, addToLayerFront, opencl_layers  );
         }
         if( found == false )
         {
             // Next, check for an intercept directory.
             // This is for running cliloader straight from a CMake directory.
             std::string libPath = path + "/../intercept";
-            found = getEnvVars( libPath, ld_preload, ld_library_path );
+            found = getEnvVars( libPath, ld_preload, ld_library_path, addToLayerFront, opencl_layers  );
         }
         if( found )
         {
@@ -921,11 +1009,15 @@ int main(int argc, char *argv[])
                 DEBUG("New %s is %s\n", LD_PRELOAD_ENV, ld_preload.c_str());
                 SETENV(LD_PRELOAD_ENV, ld_preload.c_str());
             }
-
             if( set_LD_LIBRARY_PATH )
             {
                 DEBUG("New %s is %s\n", LD_LIBRARY_PATH_ENV, ld_library_path.c_str());
                 SETENV(LD_LIBRARY_PATH_ENV, ld_library_path.c_str());
+            }
+            if( set_OPENCL_LAYERS )
+            {
+                DEBUG("new %s is %s\n", OPENCL_LAYERS_ENV, opencl_layers.c_str());
+                SETENV(OPENCL_LAYERS_ENV, opencl_layers.c_str());
             }
         }
         else

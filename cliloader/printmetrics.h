@@ -16,7 +16,7 @@ sizeof(void*) == 8 ?
     L"igdmd64.dll" :
     L"igdmd32.dll";
 
-#include <Windows.h>
+#include <windows.h>
 #include "mdapi/DriverStorePath.h"
 
 static void* OpenLibrary()

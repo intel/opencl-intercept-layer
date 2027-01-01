@@ -7,9 +7,9 @@
 
 #include <initguid.h>
 #include <ntddvdeo.h>
-#include <Devpkey.h>
-#include <SetupAPI.h>
-#include <Shlwapi.h>
+#include <devpkey.h>
+#include <setupapi.h>
+#include <shlwapi.h>
 
 #define DEBUG 0
 
