@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 
 #
-# Copyright (c) 2018-2026 Intel Corporation
+# Copyright (c) 2018-2027 Intel Corporation
 #
 # SPDX-License-Identifier: MIT
 #
