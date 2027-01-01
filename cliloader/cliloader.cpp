@@ -781,45 +781,11 @@ int main(int argc, char *argv[])
 
 #if defined(_WIN32)
 
-    // Get the existing value of the "SuppressLogging" control.
-    // We will suppress logging while loading the intercept DLL
-    // into this process, to avoid seeing loading twice.
-    char* envVal = NULL;
-    size_t  len = 0;
-    errno_t err = _dupenv_s( &envVal, &len, "CLI_SuppressLogging" );
-    DEBUG("CLI_SuppressLogging is currently: %s\n", envVal ? envVal : "");
+    HMODULE dll = nullptr;
+    LPTHREAD_START_ROUTINE cliprof_init = nullptr;
 
-    SETENV("CLI_SuppressLogging", "1");
-
-    std::string dllpath = path + "\\opencl.dll";
+    const std::string dllpath = path + "\\opencl.dll";
     DEBUG("path to OpenCL.dll is: %s\n", dllpath.c_str());
-
-    // First things first.  Load the intercept DLL into this process, and
-    // try to get the function pointer to the init function.  If we can't
-    // do this, there's no need to go further.
-    HMODULE dll = LoadLibraryA(dllpath.c_str());
-    if( dll == NULL )
-    {
-        die("loading DLL");
-    }
-    DEBUG("loaded DLL\n");
-
-    SETENV("CLI_SuppressLogging", envVal ? envVal : "");
-    if( envVal )
-    {
-        free( envVal );
-    }
-
-    LPTHREAD_START_ROUTINE cliprof_init = (LPTHREAD_START_ROUTINE)GetProcAddress(
-        dll,
-        "cliprof_init" );
-    if( cliprof_init == NULL )
-    {
-        die("getting initialization function from DLL");
-    }
-    DEBUG("got pointer to init function\n");
-
-    // The DLL exists and we're able to get the initialization function.
 
     if( set_OPENCL_LAYERS )
     {
@@ -827,6 +793,46 @@ int main(int argc, char *argv[])
         getEnvVars( dllpath, addToLayerFront, opencl_layers );
         DEBUG("new %s is %s\n", OPENCL_LAYERS_ENV, opencl_layers.c_str());
         SETENV(OPENCL_LAYERS_ENV, opencl_layers.c_str());
+    }
+
+    if( do_DLL_load )
+    {
+        // Get the existing value of the "SuppressLogging" control.
+        // We will suppress logging while loading the intercept DLL
+        // into this process, to avoid seeing loading twice.
+        char* envVal = NULL;
+        size_t  len = 0;
+        errno_t err = _dupenv_s( &envVal, &len, "CLI_SuppressLogging" );
+        DEBUG("CLI_SuppressLogging is currently: %s\n", envVal ? envVal : "");
+
+        SETENV("CLI_SuppressLogging", "1");
+
+        // First things first.  Load the intercept DLL into this process, and
+        // try to get the function pointer to the init function.  If we can't
+        // do this, there's no need to go further.
+        dll = LoadLibraryA(dllpath.c_str());
+        if( dll == NULL )
+        {
+            die("loading DLL");
+        }
+        DEBUG("loaded DLL\n");
+
+        SETENV("CLI_SuppressLogging", envVal ? envVal : "");
+        if( envVal )
+        {
+            free( envVal );
+        }
+
+        cliprof_init = (LPTHREAD_START_ROUTINE)GetProcAddress(
+            dll,
+            "cliprof_init" );
+        if( cliprof_init == NULL )
+        {
+            die("getting initialization function from DLL");
+        }
+        DEBUG("got pointer to init function\n");
+
+        // The DLL exists and we're able to get the initialization function.
     }
 
     // Create child process in suspended state:
@@ -935,11 +941,11 @@ int main(int argc, char *argv[])
                 CloseHandle(childThread);
                 DEBUG("cleaned up child thread to replace functions\n");
             }
+
+            FreeModule(dll);
+            DEBUG("closed dll handle\n");
         }
     }
-
-    FreeModule(dll);
-    DEBUG("closed dll handle\n");
 
     // Resume child process:
     DEBUG("resuming child process\n");
